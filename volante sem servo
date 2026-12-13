@@ -1,0 +1,196 @@
+
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+
+// Wi-Fi
+const char* ssid = "projetoIntegrador";
+const char* password = "integrador";
+
+// MQTT
+const char* mqtt_server = "192.168.168.102";
+const char* mqtt_topic = "dados_volante";
+
+// L298N - Motor esquerdo
+int ENA = 25;
+int IN1 = 26;
+int IN2 = 27;
+
+// L298N - Motor direito
+int ENB = 14;
+int IN3 = 32;
+int IN4 = 33;
+
+// Conexao
+WiFiClient espClient;
+PubSubClient client(espClient);
+
+int velocidade = 0;
+int direcao = 90;
+
+unsigned long tempoMensagem = 0;
+
+// Motor esquerdo
+void motorEsquerdo(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    digitalWrite(IN1, HIGH);
+    digitalWrite(IN2, LOW);
+  }
+  else if (valor < 0) {
+    digitalWrite(IN1, LOW);
+    digitalWrite(IN2, HIGH);
+  }
+  else {
+    digitalWrite(IN1, LOW);
+    digitalWrite(IN2, LOW);
+  }
+
+  analogWrite(ENA, abs(valor));
+}
+
+// Motor direito
+void motorDireito(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    digitalWrite(IN3, HIGH);
+    digitalWrite(IN4, LOW);
+  }
+  else if (valor < 0) {
+    digitalWrite(IN3, LOW);
+    digitalWrite(IN4, HIGH);
+  }
+  else {
+    digitalWrite(IN3, LOW);
+    digitalWrite(IN4, LOW);
+  }
+
+  analogWrite(ENB, abs(valor));
+}
+
+// Para os dois motores
+void parar() {
+
+  velocidade = 0;
+
+  motorEsquerdo(0);
+  motorDireito(0);
+}
+
+// Recebe mensagens MQTT
+void callback(char* topic, byte* payload, unsigned int length) {
+
+  StaticJsonDocument<200> dados;
+
+  DeserializationError erro = deserializeJson(dados, payload, length);
+
+  if (erro) {
+    return;
+  }
+
+  int car_id = dados["car_id"] | 0;
+  float volante = dados["volante"] | 0.0;
+  float acelerador = dados["acelerador"] | 0.0;
+
+  if (car_id == 7) {
+
+    volante = constrain(volante, -1.0, 1.0);
+    acelerador = constrain(acelerador, -1.0, 1.0);
+
+    direcao = 90 + volante * 45;
+
+    // Aceleracao
+    int pwm = acelerador * 255;
+
+    // Intensidade da curva
+    int curva = volante * 255;
+
+    // Mistura aceleracao e direcao
+    int motorE = pwm - curva;
+    int motorD = pwm + curva;
+
+    motorEsquerdo(motorE);
+    motorDireito(motorD);
+
+    velocidade = abs(pwm);
+
+    tempoMensagem = millis();
+
+    Serial.print("Volante: ");
+    Serial.println(volante);
+
+    Serial.print("Acelerador: ");
+    Serial.println(acelerador);
+
+    Serial.print("Motor esquerdo: ");
+    Serial.println(motorE);
+
+    Serial.print("Motor direito: ");
+    Serial.println(motorD);
+  }
+}
+
+void setup() {
+
+  Serial.begin(115200);
+
+  // Pinos da L298N
+  pinMode(ENA, OUTPUT);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+
+  pinMode(ENB, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  parar();
+
+  // Wi-Fi
+  WiFi.begin(ssid, password);
+
+  Serial.print("Conectando Wi-Fi");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWi-Fi conectado!");
+
+  // MQTT
+  client.setServer(mqtt_server, 1883);
+  client.setCallback(callback);
+}
+
+void loop() {
+
+  // Reconecta ao MQTT
+  if (!client.connected()) {
+
+    Serial.println("Conectando MQTT...");
+
+    if (client.connect("Carrinho1")) {
+
+      Serial.println("MQTT conectado!");
+
+      client.subscribe(mqtt_topic);
+
+    } else {
+
+      Serial.println("Falha MQTT");
+      delay(2000);
+    }
+  }
+
+  client.loop();
+
+  // Segurança: sem mensagem, para o carrinho
+  if (millis() - tempoMensagem > 700) {
+
+    parar();
+  }
+}

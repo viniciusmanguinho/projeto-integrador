@@ -11,12 +11,10 @@ const char* password = "integrador";
 const char* mqtt_server = "192.168.168.102"; //tem que mudar
 const char* mqtt_topic = "dados_volante";
 
-// L298N - Motor esquerdo
 int ENA = 25;
 int IN1 = 26;
 int IN2 = 27;
 
-// L298N - Motor direito
 int ENB = 14;
 int IN3 = 32;
 int IN4 = 33;

@@ -1,0 +1,190 @@
+
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <ESP32Servo.h>
+
+// Wi-Fi
+const char* ssid = "projetoIntegrador";
+const char* password = "integrador";
+
+// MQTT
+const char* mqtt_server = "192.168.168.102";
+const char* mqtt_topic = "dados_volante";
+
+// MX1508
+int N1 = 25;
+int N2 = 26;
+
+int N3 = 27;
+int N4 = 14;
+
+// Servo
+Servo servo;
+int pinoServo = 18;
+
+// Conexao
+WiFiClient espClient;
+PubSubClient client(espClient);
+
+int velocidade = 0;
+int direcao = 90;
+
+unsigned long tempoMensagem = 0;
+
+// Motor esquerdo
+void motorEsquerdo(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    analogWrite(N1, valor);
+    analogWrite(N2, 0);
+  }
+  else if (valor < 0) {
+    analogWrite(N1, 0);
+    analogWrite(N2, abs(valor));
+  }
+  else {
+    analogWrite(N1, 0);
+    analogWrite(N2, 0);
+  }
+}
+
+// Motor direito
+void motorDireito(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    analogWrite(N3, valor);
+    analogWrite(N4, 0);
+  }
+  else if (valor < 0) {
+    analogWrite(N3, 0);
+    analogWrite(N4, abs(valor));
+  }
+  else {
+    analogWrite(N3, 0);
+    analogWrite(N4, 0);
+  }
+}
+
+// Para os motores
+void parar() {
+
+  velocidade = 0;
+
+  motorEsquerdo(0);
+  motorDireito(0);
+}
+
+// Recebe mensagens MQTT
+void callback(char* topic, byte* payload, unsigned int length) {
+
+  StaticJsonDocument<200> dados;
+
+  DeserializationError erro = deserializeJson(dados, payload, length);
+
+  if (erro) {
+    return;
+  }
+
+  int car_id = dados["car_id"] | 0;
+  float volante = dados["volante"] | 0.0;
+  float acelerador = dados["acelerador"] | 0.0;
+
+  if (car_id == 7) {
+
+    volante = constrain(volante, -1.0, 1.0);
+    acelerador = constrain(acelerador, -1.0, 1.0);
+
+    // Direcao pelo servo
+    direcao = 90 + volante * 45;
+
+    servo.write(direcao);
+
+    // Aceleracao
+    int pwm = acelerador * 255;
+
+    motorEsquerdo(pwm);
+    motorDireito(pwm);
+
+    velocidade = abs(pwm);
+
+    tempoMensagem = millis();
+
+    Serial.print("Volante: ");
+    Serial.println(volante);
+
+    Serial.print("Direcao servo: ");
+    Serial.println(direcao);
+
+    Serial.print("Acelerador: ");
+    Serial.println(acelerador);
+  }
+}
+
+void setup() {
+
+  Serial.begin(115200);
+
+  // Pinos MX1508
+  pinMode(N1, OUTPUT);
+  pinMode(N2, OUTPUT);
+
+  pinMode(N3, OUTPUT);
+  pinMode(N4, OUTPUT);
+
+  parar();
+
+  // Servo
+  servo.attach(pinoServo);
+  servo.write(90);
+
+  // Wi-Fi
+  WiFi.begin(ssid, password);
+
+  Serial.print("Conectando Wi-Fi");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWi-Fi conectado!");
+
+  // MQTT
+  client.setServer(mqtt_server, 1883);
+  client.setCallback(callback);
+}
+
+void loop() {
+
+  // Reconecta ao MQTT
+  if (!client.connected()) {
+
+    Serial.println("Conectando MQTT...");
+
+    if (client.connect("Carrinho1")) {
+
+      Serial.println("MQTT conectado!");
+
+      client.subscribe(mqtt_topic);
+
+    } else {
+
+      Serial.println("Falha MQTT");
+      delay(2000);
+    }
+  }
+
+  client.loop();
+
+  // Segurança
+  if (millis() - tempoMensagem > 700) {
+
+    parar();
+    servo.write(90);
+  }
+}

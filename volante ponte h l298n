@@ -5,8 +5,8 @@
 #include <ArduinoJson.h>
 
 // Wi-Fi
-const char* ssid = "LITEC";
-const char* password = "liteclitec";
+const char* ssid = "projetoIntegrador";
+const char* password = "integrador";
 
 // MQTT
 const char* mqtt_server = "192.168.168.102";
@@ -50,7 +50,7 @@ void callback(char* topic, byte* payload, unsigned int length) {
   float acelerador = dados["acelerador"] | 0.0;
 
   // Verifica se a mensagem e do carrinho 1
-  if (car_id == 1) {
+  if (car_id == 7) {
 
     // Limita os valores recebidos
     volante = constrain(volante, -1.0, 1.0);

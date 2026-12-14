@@ -8,7 +8,7 @@ const char* ssid = "projetoIntegrador";
 const char* password = "integrador";
 
 // MQTT
-const char* mqtt_server = "192.168.168.102";
+const char* mqtt_server = "192.168.168.102"; //tem que mudar
 const char* mqtt_topic = "dados_volante";
 
 // L298N - Motor esquerdo

@@ -1,28 +1,29 @@
 
 #include <WiFi.h>
-#include <ESP32Servo.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
+#include <ESP32Servo.h>
 
 // Wi-Fi
 const char* ssid = "projetoIntegrador";
 const char* password = "integrador";
 
 // MQTT
-const char* mqtt_server = "192.168.168.102"; //tem que mudar
+const char* mqtt_server = "192.168.0.102";
 const char* mqtt_topic = "dados_volante";
 
+// Motores
 int ENA = 25;
 int IN1 = 26;
 int IN2 = 27;
 
-int ENB = 14;
-int IN3 = 32;
-int IN4 = 33;
+int ENB = 32;
+int IN3 = 33;
+int IN4 = 12;
 
 // Servo
-int pinoServo = 18;
 Servo servo;
+int pinoServo = 18;
 
 // Conexao
 WiFiClient espClient;
@@ -33,7 +34,58 @@ int direcao = 90;
 
 unsigned long tempoMensagem = 0;
 
-// Recebe as mensagens MQTT
+// Motor esquerdo
+void motorEsquerdo(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    digitalWrite(IN1, HIGH);
+    digitalWrite(IN2, LOW);
+  }
+  else if (valor < 0) {
+    digitalWrite(IN1, LOW);
+    digitalWrite(IN2, HIGH);
+  }
+  else {
+    digitalWrite(IN1, LOW);
+    digitalWrite(IN2, LOW);
+  }
+
+  analogWrite(ENA, abs(valor));
+}
+
+// Motor direito
+void motorDireito(int valor) {
+
+  valor = constrain(valor, -255, 255);
+
+  if (valor > 0) {
+    digitalWrite(IN3, HIGH);
+    digitalWrite(IN4, LOW);
+  }
+  else if (valor < 0) {
+    digitalWrite(IN3, LOW);
+    digitalWrite(IN4, HIGH);
+  }
+  else {
+    digitalWrite(IN3, LOW);
+    digitalWrite(IN4, LOW);
+  }
+
+  analogWrite(ENB, abs(valor));
+}
+
+// Para os motores
+void parar() {
+
+  velocidade = 0;
+
+  motorEsquerdo(0);
+  motorDireito(0);
+}
+
+// Recebe mensagens MQTT
 void callback(char* topic, byte* payload, unsigned int length) {
 
   StaticJsonDocument<200> dados;
@@ -48,77 +100,34 @@ void callback(char* topic, byte* payload, unsigned int length) {
   float volante = dados["volante"] | 0.0;
   float acelerador = dados["acelerador"] | 0.0;
 
-  // Verifica se a mensagem e do carrinho 1
   if (car_id == 7) {
 
-    // Limita os valores recebidos
     volante = constrain(volante, -1.0, 1.0);
     acelerador = constrain(acelerador, -1.0, 1.0);
 
-    // DIRECAO
+    // Direcao pelo servo
     direcao = 90 + volante * 45;
 
     servo.write(direcao);
 
-    // ACELERACAO
+    // Aceleracao
+    int pwm = acelerador * 255;
 
-    if (acelerador < 0) {
+    motorEsquerdo(pwm);
+    motorDireito(pwm);
 
-      // PARA TRAS
-      velocidade = abs(acelerador * 255);
-
-      // Motor A
-      digitalWrite(IN1, LOW);
-      digitalWrite(IN2, HIGH);
-      analogWrite(ENA, velocidade);
-
-      // Motor B
-      digitalWrite(IN3, LOW);
-      digitalWrite(IN4, HIGH);
-      analogWrite(ENB, velocidade);
-
-    } else if (acelerador > 0) {
-
-      // PARA FRENTE
-      velocidade = acelerador * 255;
-
-      // Motor A
-      digitalWrite(IN1, HIGH);
-      digitalWrite(IN2, LOW);
-      analogWrite(ENA, velocidade);
-
-      // Motor B
-      digitalWrite(IN3, HIGH);
-      digitalWrite(IN4, LOW);
-      analogWrite(ENB, velocidade);
-
-    } else {
-
-      // PARADO
-      velocidade = 0;
-
-      analogWrite(ENA, 0);
-      analogWrite(ENB, 0);
-
-      digitalWrite(IN1, LOW);
-      digitalWrite(IN2, LOW);
-      digitalWrite(IN3, LOW);
-      digitalWrite(IN4, LOW);
-    }
+    velocidade = abs(pwm);
 
     tempoMensagem = millis();
 
     Serial.print("Volante: ");
     Serial.println(volante);
 
-    Serial.print("Direcao: ");
+    Serial.print("Direcao servo: ");
     Serial.println(direcao);
 
     Serial.print("Acelerador: ");
     Serial.println(acelerador);
-
-    Serial.print("Velocidade: ");
-    Serial.println(velocidade);
   }
 }
 
@@ -126,7 +135,7 @@ void setup() {
 
   Serial.begin(115200);
 
-  // Pinos do L298N
+  // Pinos da L298N
   pinMode(ENA, OUTPUT);
   pinMode(IN1, OUTPUT);
   pinMode(IN2, OUTPUT);
@@ -135,14 +144,7 @@ void setup() {
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
 
-  // Motores desligados
-  analogWrite(ENA, 0);
-  analogWrite(ENB, 0);
-
-  digitalWrite(IN1, LOW);
-  digitalWrite(IN2, LOW);
-  digitalWrite(IN3, LOW);
-  digitalWrite(IN4, LOW);
+  parar();
 
   // Servo
   servo.attach(pinoServo);
@@ -187,19 +189,10 @@ void loop() {
 
   client.loop();
 
-  // Se parar de receber mensagens, para o carrinho
+  // Segurança: sem mensagem, para os motores
   if (millis() - tempoMensagem > 700) {
 
-    velocidade = 0;
-
-    analogWrite(ENA, 0);
-    analogWrite(ENB, 0);
-
-    digitalWrite(IN1, LOW);
-    digitalWrite(IN2, LOW);
-    digitalWrite(IN3, LOW);
-    digitalWrite(IN4, LOW);
-
+    parar();
     servo.write(90);
   }
 }

@@ -193,3 +193,7 @@ Registrar os testes relevantes do projeto. Para registros mais detalhados, utili
 ## 10. Observações
 
 Registrar aqui informações importantes que não se encaixem nas demais seções.
+
+## Relatório da Equipe do Projeto RPM, IFRN Parnamirim - Mecatrônica
+Este relatório apresenta as atividades desenvolvidas pela equipe durante a execução do Projeto RPM, realizado no curso técnico em Mecatrônica do IFRN – Campus Parnamirim. Ao longo do projeto, foram realizadas etapas de planejamento, desenvolvimento, montagem, programação e testes, envolvendo a colaboração de todos os integrantes da equipe.
+[Acessar relatório completo](./Relatório%20Técnico%20Final%20-%20projeto%20integrador%20-%20RPM.pdf)
